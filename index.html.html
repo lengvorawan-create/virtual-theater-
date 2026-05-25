@@ -1,0 +1,1462 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Renaissance Theater — Interactive 3D Gallery</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Cinzel:wght@400;600&family=IM+Fell+English+SC&display=swap');
+
+  :root {
+    --gold: #c9a84c;
+    --gold-light: #f0d080;
+    --gold-dark: #8b6914;
+    --crimson: #8b1a1a;
+    --crimson-light: #c0392b;
+    --ivory: #f5eed6;
+    --dark: #0d0905;
+    --panel-bg: rgba(10,6,2,0.92);
+    --border: #6b4f1a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    overflow: hidden;
+    font-family: 'Cinzel', serif;
+    color: var(--ivory);
+    cursor: crosshair;
+    user-select: none;
+  }
+
+  #canvas-container {
+    position: fixed;
+    inset: 0;
+  }
+
+  canvas { display: block; }
+
+  /* ─── HUD Overlay ─── */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Corner ornaments */
+  .corner {
+    position: absolute;
+    width: 80px; height: 80px;
+    opacity: 0.7;
+  }
+  .corner svg { width: 100%; height: 100%; }
+  .tl { top: 12px; left: 12px; }
+  .tr { top: 12px; right: 12px; transform: scaleX(-1); }
+  .bl { bottom: 12px; left: 12px; transform: scaleY(-1); }
+  .br { bottom: 12px; right: 12px; transform: scale(-1,-1); }
+
+  /* Title */
+  #title-bar {
+    position: absolute;
+    top: 18px; left: 50%;
+    transform: translateX(-50%);
+    text-align: center;
+    pointer-events: none;
+  }
+  #title-bar h1 {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.3em;
+    color: var(--gold-light);
+    text-shadow: 0 0 20px rgba(201,168,76,0.8), 0 2px 4px rgba(0,0,0,0.9);
+  }
+  #title-bar p {
+    font-family: 'IM Fell English SC', serif;
+    font-size: 0.65rem;
+    color: var(--gold);
+    letter-spacing: 0.2em;
+    margin-top: 2px;
+    opacity: 0.8;
+  }
+
+  /* Controls hint */
+  #controls-hint {
+    position: absolute;
+    bottom: 22px; left: 50%;
+    transform: translateX(-50%);
+    display: flex; gap: 24px;
+    align-items: center;
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    color: var(--gold);
+    opacity: 0.6;
+  }
+  .hint-key {
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .key {
+    background: rgba(201,168,76,0.15);
+    border: 1px solid rgba(201,168,76,0.4);
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 0.65rem;
+    color: var(--gold-light);
+  }
+
+  /* Crosshair */
+  #crosshair {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 20px; height: 20px;
+    pointer-events: none;
+  }
+  #crosshair::before, #crosshair::after {
+    content: '';
+    position: absolute;
+    background: rgba(201,168,76,0.6);
+  }
+  #crosshair::before { width: 1px; height: 100%; left: 50%; top: 0; }
+  #crosshair::after  { height: 1px; width: 100%; top: 50%; left: 0; }
+
+  /* Tooltip */
+  #tooltip {
+    position: absolute;
+    top: 55%; left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel-bg);
+    border: 1px solid var(--gold);
+    padding: 6px 14px;
+    font-size: 0.65rem;
+    letter-spacing: 0.1em;
+    color: var(--gold-light);
+    display: none;
+    white-space: nowrap;
+    pointer-events: none;
+    text-shadow: 0 0 8px rgba(201,168,76,0.5);
+  }
+
+  /* ─── Upload Panel ─── */
+  #upload-panel {
+    position: fixed;
+    top: 50%; right: -360px;
+    transform: translateY(-50%);
+    width: 320px;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-right: none;
+    padding: 28px 24px;
+    z-index: 20;
+    transition: right 0.5s cubic-bezier(0.77,0,0.18,1);
+    box-shadow: -8px 0 40px rgba(0,0,0,0.8);
+  }
+  #upload-panel.open { right: 0; }
+
+  #panel-toggle {
+    position: absolute;
+    left: -44px; top: 50%;
+    transform: translateY(-50%);
+    width: 44px; height: 80px;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    border-right: none;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 4px;
+    transition: background 0.3s;
+    pointer-events: all;
+  }
+  #panel-toggle:hover { background: rgba(201,168,76,0.1); }
+  #panel-toggle span {
+    writing-mode: vertical-rl;
+    font-size: 0.55rem;
+    letter-spacing: 0.2em;
+    color: var(--gold);
+  }
+  #panel-toggle::before {
+    content: '✦';
+    color: var(--gold);
+    font-size: 0.7rem;
+  }
+
+  .panel-title {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 0.85rem;
+    color: var(--gold-light);
+    text-align: center;
+    margin-bottom: 6px;
+    letter-spacing: 0.15em;
+  }
+  .panel-divider {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    margin: 10px 0 18px;
+  }
+  .panel-sub {
+    font-family: 'IM Fell English SC', serif;
+    font-size: 0.6rem;
+    color: var(--gold);
+    text-align: center;
+    letter-spacing: 0.12em;
+    margin-bottom: 16px;
+    opacity: 0.8;
+  }
+
+  /* Frame slots */
+  .frame-slots {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .frame-slot {
+    aspect-ratio: 3/4;
+    background: rgba(201,168,76,0.05);
+    border: 1px solid rgba(201,168,76,0.3);
+    position: relative;
+    cursor: pointer;
+    overflow: hidden;
+    transition: border-color 0.3s, background 0.3s;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 6px;
+  }
+  .frame-slot:hover {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.08);
+  }
+  .frame-slot.filled { border-color: var(--gold); }
+  .frame-slot img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    opacity: 0.85;
+  }
+  .slot-label {
+    font-size: 0.5rem;
+    color: var(--gold);
+    letter-spacing: 0.1em;
+    text-align: center;
+    z-index: 1;
+  }
+  .slot-icon {
+    font-size: 1.2rem;
+    color: rgba(201,168,76,0.4);
+    z-index: 1;
+  }
+  .slot-number {
+    position: absolute;
+    top: 4px; left: 6px;
+    font-size: 0.45rem;
+    color: rgba(201,168,76,0.5);
+    letter-spacing: 0.05em;
+  }
+  .slot-remove {
+    position: absolute;
+    top: 4px; right: 4px;
+    width: 16px; height: 16px;
+    background: rgba(139,26,26,0.8);
+    border: none;
+    color: #fff;
+    font-size: 0.5rem;
+    cursor: pointer;
+    display: none;
+    align-items: center; justify-content: center;
+    border-radius: 50%;
+    z-index: 2;
+    line-height: 1;
+  }
+  .frame-slot.filled .slot-remove { display: flex; }
+  .frame-slot.filled .slot-icon,
+  .frame-slot.filled .slot-label { display: none; }
+
+  /* Upload area */
+  .upload-area {
+    border: 1px dashed rgba(201,168,76,0.4);
+    padding: 16px 12px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s;
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .upload-area:hover, .upload-area.drag-over {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.05);
+  }
+  .upload-area input { display: none; }
+  .upload-area p {
+    font-size: 0.55rem;
+    color: var(--gold);
+    letter-spacing: 0.1em;
+    line-height: 1.6;
+  }
+  .upload-area .upload-icon { font-size: 1.4rem; margin-bottom: 6px; opacity: 0.6; }
+
+  .target-select {
+    width: 100%;
+    background: rgba(201,168,76,0.08);
+    border: 1px solid rgba(201,168,76,0.3);
+    color: var(--ivory);
+    font-family: 'Cinzel', serif;
+    font-size: 0.55rem;
+    letter-spacing: 0.1em;
+    padding: 7px 10px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    outline: none;
+  }
+  .target-select option { background: #1a0e05; }
+
+  .btn-apply {
+    width: 100%;
+    background: linear-gradient(135deg, var(--gold-dark), var(--gold));
+    border: none;
+    color: #0d0905;
+    font-family: 'Cinzel', serif;
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    padding: 10px;
+    cursor: pointer;
+    transition: opacity 0.3s, transform 0.2s;
+    font-weight: 600;
+  }
+  .btn-apply:hover { opacity: 0.85; transform: translateY(-1px); }
+  .btn-apply:active { transform: translateY(0); }
+
+  .panel-status {
+    margin-top: 10px;
+    text-align: center;
+    font-size: 0.5rem;
+    color: var(--gold);
+    letter-spacing: 0.1em;
+    min-height: 16px;
+    opacity: 0.7;
+  }
+
+  /* Loading screen */
+  #loading {
+    position: fixed; inset: 0;
+    background: #0d0905;
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column;
+    z-index: 100;
+    transition: opacity 1s;
+  }
+  #loading h2 {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 1.4rem;
+    color: var(--gold-light);
+    letter-spacing: 0.3em;
+    margin-bottom: 8px;
+    text-shadow: 0 0 30px rgba(201,168,76,0.6);
+  }
+  #loading p {
+    font-family: 'IM Fell English SC', serif;
+    color: var(--gold);
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    margin-bottom: 30px;
+    opacity: 0.7;
+  }
+  .load-bar {
+    width: 200px; height: 2px;
+    background: rgba(201,168,76,0.2);
+    position: relative; overflow: hidden;
+  }
+  .load-bar::after {
+    content: '';
+    position: absolute;
+    left: -100%; top: 0;
+    width: 100%; height: 100%;
+    background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    animation: loadAnim 1.5s ease-in-out infinite;
+  }
+  @keyframes loadAnim { to { left: 100%; } }
+
+  /* Pointer lock message */
+  #lock-msg {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.85);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 14px;
+    z-index: 50;
+    cursor: pointer;
+    transition: opacity 0.5s;
+  }
+  #lock-msg h3 {
+    font-family: 'Cinzel Decorative', serif;
+    font-size: 1rem;
+    color: var(--gold-light);
+    letter-spacing: 0.25em;
+    text-align: center;
+  }
+  #lock-msg p {
+    font-family: 'IM Fell English SC', serif;
+    font-size: 0.7rem;
+    color: var(--gold);
+    letter-spacing: 0.15em;
+    opacity: 0.7;
+    text-align: center;
+  }
+  .ornament { color: var(--gold); font-size: 1.5rem; opacity: 0.6; }
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <h2>✦ TEATRO RINASCIMENTO ✦</h2>
+  <p>Preparing the Grand Stage…</p>
+  <div class="load-bar"></div>
+</div>
+
+<div id="lock-msg">
+  <div class="ornament">⚜</div>
+  <h3>ENTER THE THEATER</h3>
+  <p>Click to begin your journey through the Renaissance</p>
+  <p style="font-size:0.55rem;margin-top:8px;">WASD / Arrow Keys to move · Mouse to look · ESC to exit</p>
+  <div class="ornament">⚜</div>
+</div>
+
+<div id="canvas-container"></div>
+
+<div id="hud">
+  <!-- Corner ornaments -->
+  <div class="corner tl">
+    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M5 5 L5 75 M5 5 L75 5" stroke="#c9a84c" stroke-width="1.5"/>
+      <path d="M5 5 L25 25 M5 15 L15 25 M15 5 L25 15" stroke="#c9a84c" stroke-width="0.8" opacity="0.6"/>
+      <circle cx="5" cy="5" r="3" fill="#c9a84c"/>
+      <path d="M5 40 Q20 35 25 25" stroke="#c9a84c" stroke-width="0.8" fill="none" opacity="0.5"/>
+    </svg>
+  </div>
+  <div class="corner tr">
+    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M5 5 L5 75 M5 5 L75 5" stroke="#c9a84c" stroke-width="1.5"/>
+      <path d="M5 5 L25 25 M5 15 L15 25 M15 5 L25 15" stroke="#c9a84c" stroke-width="0.8" opacity="0.6"/>
+      <circle cx="5" cy="5" r="3" fill="#c9a84c"/>
+    </svg>
+  </div>
+  <div class="corner bl">
+    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M5 5 L5 75 M5 5 L75 5" stroke="#c9a84c" stroke-width="1.5"/>
+      <circle cx="5" cy="5" r="3" fill="#c9a84c"/>
+    </svg>
+  </div>
+  <div class="corner br">
+    <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M5 5 L5 75 M5 5 L75 5" stroke="#c9a84c" stroke-width="1.5"/>
+      <circle cx="5" cy="5" r="3" fill="#c9a84c"/>
+    </svg>
+  </div>
+
+  <div id="title-bar">
+    <h1>✦ Teatro Rinascimento ✦</h1>
+    <p>A Grand Renaissance Theater · Interactive Gallery</p>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="tooltip"></div>
+
+  <div id="controls-hint">
+    <span class="hint-key"><span class="key">W A S D</span> Move</span>
+    <span class="hint-key"><span class="key">Mouse</span> Look</span>
+    <span class="hint-key"><span class="key">E</span> Interact</span>
+    <span class="hint-key"><span class="key">ESC</span> Exit</span>
+  </div>
+</div>
+
+<!-- Upload Panel -->
+<div id="upload-panel">
+  <button id="panel-toggle" onclick="togglePanel()">
+    <span>GALLERY</span>
+  </button>
+
+  <div class="panel-title">✦ Galleria ✦</div>
+  <div class="panel-divider"></div>
+  <div class="panel-sub">Upload your paintings to adorn the theater walls</div>
+
+  <div class="frame-slots" id="frame-slots">
+    <!-- Generated by JS -->
+  </div>
+
+  <div class="upload-area" id="upload-area">
+    <input type="file" id="file-input" accept="image/*" multiple>
+    <div class="upload-icon">🎨</div>
+    <p>Drag & drop your artwork<br>or click to browse</p>
+  </div>
+
+  <select class="target-select" id="target-select">
+    <option value="0">Frame I — Left Wall</option>
+    <option value="1">Frame II — Left Wall</option>
+    <option value="2">Frame III — Right Wall</option>
+    <option value="3">Frame IV — Right Wall</option>
+    <option value="4">Frame V — Stage Back</option>
+    <option value="5">Frame VI — Stage Back</option>
+  </select>
+
+  <button class="btn-apply" onclick="applyUpload()">✦ HANG PAINTING ✦</button>
+  <div class="panel-status" id="panel-status"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ═══════════════════════════════════════════════════
+//  RENAISSANCE THEATER — 3D INTERACTIVE ENVIRONMENT
+// ═══════════════════════════════════════════════════
+
+const C = { gold:'#c9a84c', ivory:'#f5eed6', crimson:'#6b1515', dark:'#1a0a02' };
+
+let scene, camera, renderer, clock;
+let frameObjects = []; // painting frames in 3D
+let pendingImage = null; // {dataURL, slotIndex}
+let slotTextures = new Array(6).fill(null);
+let panelOpen = false;
+
+// ── Canvas Texture Factories ──────────────────────
+
+function makeWoodTexture(w=512, h=512) {
+  const c = document.createElement('canvas');
+  c.width=w; c.height=h;
+  const ctx = c.getContext('2d');
+  const base = ctx.createLinearGradient(0,0,w,0);
+  base.addColorStop(0,'#3d1f0a');
+  base.addColorStop(0.3,'#5c2e10');
+  base.addColorStop(0.6,'#4a2409');
+  base.addColorStop(1,'#3a1c08');
+  ctx.fillStyle = base;
+  ctx.fillRect(0,0,w,h);
+  // grain lines
+  for(let i=0;i<120;i++){
+    const x = Math.random()*w;
+    const wavyCtrl = Math.random()*40-20;
+    ctx.beginPath();
+    ctx.moveTo(x,0);
+    ctx.bezierCurveTo(x+wavyCtrl,h/3, x-wavyCtrl,2*h/3, x+Math.random()*8-4,h);
+    ctx.strokeStyle = `rgba(${Math.random()>0.5?'80,35,10':'25,10,2'},${0.2+Math.random()*0.35})`;
+    ctx.lineWidth = 0.5+Math.random()*1.5;
+    ctx.stroke();
+  }
+  // knots
+  for(let k=0;k<4;k++){
+    const kx=Math.random()*w, ky=Math.random()*h;
+    const gr = ctx.createRadialGradient(kx,ky,0,kx,ky,18);
+    gr.addColorStop(0,'rgba(20,8,2,0.6)');
+    gr.addColorStop(1,'rgba(20,8,2,0)');
+    ctx.fillStyle=gr; ctx.beginPath();
+    ctx.ellipse(kx,ky,18,12,Math.random()*Math.PI,0,Math.PI*2);
+    ctx.fill();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeMarbleTexture(w=512,h=512,col1='#e8dcc8',col2='#d4c8b0') {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle=col1; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<60;i++){
+    ctx.beginPath();
+    const sx=Math.random()*w, sy=Math.random()*h;
+    ctx.moveTo(sx,sy);
+    const len=100+Math.random()*300;
+    const ang=Math.random()*Math.PI*2;
+    ctx.lineTo(sx+Math.cos(ang)*len, sy+Math.sin(ang)*len);
+    ctx.strokeStyle=`rgba(160,140,100,${0.05+Math.random()*0.15})`;
+    ctx.lineWidth=0.5+Math.random()*2;
+    ctx.stroke();
+  }
+  // subtle veins
+  for(let i=0;i<12;i++){
+    ctx.beginPath();
+    const sx=Math.random()*w; ctx.moveTo(sx,0);
+    const cp1x=Math.random()*w, cp1y=Math.random()*h;
+    const cp2x=Math.random()*w, cp2y=Math.random()*h;
+    ctx.bezierCurveTo(cp1x,cp1y,cp2x,cp2y,Math.random()*w,h);
+    ctx.strokeStyle=`rgba(140,120,80,${0.06+Math.random()*0.1})`;
+    ctx.lineWidth=0.8+Math.random()*2;
+    ctx.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeVelvetTexture(w=256,h=256,r=100,g=20,b=20) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle=`rgb(${r},${g},${b})`; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<3000;i++){
+    const x=Math.random()*w, y=Math.random()*h;
+    const bright=Math.random()>0.5?1:-1;
+    ctx.fillStyle=`rgba(${bright>0?r+40:r-20},${bright>0?g+10:g},${bright>0?b+10:b},${0.03+Math.random()*0.06})`;
+    ctx.fillRect(x,y,1,2);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeGoldTexture(w=128,h=128) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  const g=ctx.createLinearGradient(0,0,w,h);
+  g.addColorStop(0,'#f0d080'); g.addColorStop(0.3,'#c9a84c');
+  g.addColorStop(0.6,'#a07828'); g.addColorStop(1,'#e8c870');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  for(let i=0;i<200;i++){
+    ctx.fillStyle=`rgba(255,220,80,${0.02+Math.random()*0.04})`;
+    ctx.fillRect(Math.random()*w,Math.random()*h,1+Math.random()*2,1);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeCeilingTexture(w=512,h=512) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  const g=ctx.createRadialGradient(w/2,h/2,0,w/2,h/2,w*0.7);
+  g.addColorStop(0,'#2a1a08'); g.addColorStop(1,'#0d0a05');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  // coffered ceiling pattern
+  const cell=64;
+  for(let x=0;x<w;x+=cell){
+    for(let y=0;y<h;y+=cell){
+      ctx.strokeStyle='rgba(180,140,50,0.25)'; ctx.lineWidth=2;
+      ctx.strokeRect(x+4,y+4,cell-8,cell-8);
+      ctx.strokeStyle='rgba(180,140,50,0.12)'; ctx.lineWidth=1;
+      ctx.strokeRect(x+10,y+10,cell-20,cell-20);
+    }
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeFloorTexture(w=512,h=512) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  // checkerboard marble
+  const tile=64;
+  for(let x=0;x<w;x+=tile){
+    for(let y=0;y<h;y+=tile){
+      const even=(Math.floor(x/tile)+Math.floor(y/tile))%2===0;
+      ctx.fillStyle=even?'#e8dcc8':'#c8bca0';
+      ctx.fillRect(x,y,tile,tile);
+    }
+  }
+  // grout lines
+  ctx.strokeStyle='rgba(100,80,50,0.4)'; ctx.lineWidth=2;
+  for(let x=0;x<=w;x+=tile){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke();}
+  for(let y=0;y<=h;y+=tile){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();}
+  // subtle veins per tile
+  for(let i=0;i<40;i++){
+    ctx.beginPath();
+    const sx=Math.random()*w; ctx.moveTo(sx,Math.random()*h);
+    ctx.lineTo(sx+Math.random()*40-20,Math.random()*h);
+    ctx.strokeStyle='rgba(150,130,90,0.08)'; ctx.lineWidth=0.5; ctx.stroke();
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeCurtainTexture(w=128,h=512) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  const g=ctx.createLinearGradient(0,0,w,0);
+  g.addColorStop(0,'#5c1010'); g.addColorStop(0.4,'#8b1a1a');
+  g.addColorStop(0.7,'#701414'); g.addColorStop(1,'#4a0e0e');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  // fold shadows
+  for(let i=0;i<8;i++){
+    const x=Math.random()*w;
+    const gr2=ctx.createLinearGradient(x-15,0,x+15,0);
+    gr2.addColorStop(0,'rgba(0,0,0,0)');
+    gr2.addColorStop(0.5,`rgba(0,0,0,${0.1+Math.random()*0.15})`);
+    gr2.addColorStop(1,'rgba(0,0,0,0)');
+    ctx.fillStyle=gr2; ctx.fillRect(x-15,0,30,h);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function makeDefaultPaintingTexture(w=256,h=320,index=0) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  const palettes=[
+    {bg:'#1a2a4a',acc:'#c9a84c'},
+    {bg:'#2a1a10',acc:'#d4a870'},
+    {bg:'#0a2a1a',acc:'#80c090'},
+    {bg:'#2a0a1a',acc:'#c08090'},
+    {bg:'#1a1a2a',acc:'#8090c0'},
+    {bg:'#2a2010',acc:'#c0a850'},
+  ];
+  const p=palettes[index%palettes.length];
+  // sky/bg
+  const bg=ctx.createRadialGradient(w/2,h*0.4,0,w/2,h/2,w*0.8);
+  bg.addColorStop(0,lighten(p.bg,30)); bg.addColorStop(1,p.bg);
+  ctx.fillStyle=bg; ctx.fillRect(0,0,w,h);
+  // ground
+  ctx.fillStyle=darken(p.bg,20); ctx.fillRect(0,h*0.65,w,h*0.35);
+  // figure silhouette
+  ctx.fillStyle=`rgba(20,10,5,0.7)`;
+  ctx.beginPath(); ctx.ellipse(w/2,h*0.45,20,30,0,0,Math.PI*2); ctx.fill();
+  ctx.fillRect(w/2-10,h*0.45,20,50);
+  // decorative elements
+  ctx.strokeStyle=p.acc; ctx.lineWidth=1; ctx.setLineDash([4,4]);
+  ctx.strokeRect(10,10,w-20,h-20);
+  ctx.setLineDash([]);
+  // text label
+  ctx.fillStyle=p.acc; ctx.font=`${Math.floor(w*0.06)}px serif`;
+  ctx.textAlign='center';
+  const labels=['Allegoria','Ritratto','Paesaggio','Natura Morta','Mitologia','Sacra Familia'];
+  ctx.fillText(labels[index%6],w/2,h-16);
+  return new THREE.CanvasTexture(c);
+}
+
+function lighten(hex,amt){
+  const n=parseInt(hex.slice(1),16);
+  const r=Math.min(255,((n>>16)&0xff)+amt);
+  const g=Math.min(255,((n>>8)&0xff)+amt);
+  const b=Math.min(255,(n&0xff)+amt);
+  return `rgb(${r},${g},${b})`;
+}
+function darken(hex,amt){return lighten(hex,-amt);}
+
+function makeWallTexture(w=512,h=512) {
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  const ctx=c.getContext('2d');
+  const g=ctx.createLinearGradient(0,0,0,h);
+  g.addColorStop(0,'#2a1a0a'); g.addColorStop(0.5,'#1e1208'); g.addColorStop(1,'#150e06');
+  ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+  // panel lines
+  ctx.strokeStyle='rgba(180,140,50,0.2)'; ctx.lineWidth=2;
+  const panelW=w/3, panelH=h/2;
+  for(let px=0;px<3;px++)for(let py=0;py<2;py++){
+    ctx.strokeRect(px*panelW+12,py*panelH+12,panelW-24,panelH-24);
+    ctx.strokeRect(px*panelW+20,py*panelH+20,panelW-40,panelH-40);
+  }
+  // subtle noise
+  for(let i=0;i<2000;i++){
+    ctx.fillStyle=`rgba(${Math.random()>0.5?200:50},${100},${20},${0.01+Math.random()*0.02})`;
+    ctx.fillRect(Math.random()*w,Math.random()*h,1,1);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+// ── Scene Setup ───────────────────────────────────
+
+function initScene() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x080402);
+  scene.fog = new THREE.Fog(0x080402,20,60);
+
+  camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 100);
+  camera.position.set(0, 1.7, 8);
+
+  renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.8;
+  document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+  clock = new THREE.Clock();
+  buildTheater();
+  setupLights();
+  setupPointerLock();
+  setupMovement();
+  buildUI();
+  window.addEventListener('resize', onResize);
+}
+
+function onResize() {
+  camera.aspect = innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+
+// ── Theater Architecture ──────────────────────────
+
+function buildTheater() {
+  const woodTex = makeWoodTexture();
+  const marbleTex = makeMarbleTexture();
+  const wallTex = makeWallTexture();
+  const ceilTex = makeCeilingTexture();
+  const floorTex = makeFloorTexture();
+  const goldTex = makeGoldTexture();
+  const velvetRed = makeVelvetTexture(256,256,100,15,15);
+  const curtainTex = makeCurtainTexture();
+
+  // Texture repeat
+  [woodTex,marbleTex,wallTex,ceilTex,floorTex].forEach(t=>{
+    t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  });
+  floorTex.repeat.set(8,8);
+  wallTex.repeat.set(2,2);
+  ceilTex.repeat.set(4,4);
+
+  // ── Floor ──
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(30,30),
+    new THREE.MeshStandardMaterial({map:floorTex, roughness:0.4, metalness:0.1})
+  );
+  floor.rotation.x=-Math.PI/2;
+  floor.receiveShadow=true;
+  scene.add(floor);
+
+  // ── Ceiling ──
+  const ceil = new THREE.Mesh(
+    new THREE.PlaneGeometry(30,30),
+    new THREE.MeshStandardMaterial({map:ceilTex, roughness:0.9, metalness:0.05, side:THREE.BackSide})
+  );
+  ceil.rotation.x=Math.PI/2;
+  ceil.position.y=9;
+  scene.add(ceil);
+
+  // ── Back Wall ──
+  addWall(0,4.5,-12,30,9,0,wallTex);
+  // ── Front Wall (behind player) ──
+  const frontWall = addWall(0,4.5,13,30,9,Math.PI,wallTex);
+
+  // ── Left Wall ──
+  addWall(-12,4.5,0,30,9,-Math.PI/2,wallTex,true);
+  // ── Right Wall ──
+  addWall(12,4.5,0,30,9,Math.PI/2,wallTex,true);
+
+  // ── Stage Platform ──
+  const stage = new THREE.Mesh(
+    new THREE.BoxGeometry(14,0.6,7),
+    new THREE.MeshStandardMaterial({map:woodTex, roughness:0.7, metalness:0.05})
+  );
+  stage.position.set(0,0.3,-8);
+  stage.castShadow=stage.receiveShadow=true;
+  scene.add(stage);
+
+  // Stage front trim
+  const stageFront = new THREE.Mesh(
+    new THREE.BoxGeometry(14,0.1,0.3),
+    new THREE.MeshStandardMaterial({color:0xc9a84c,roughness:0.3,metalness:0.7})
+  );
+  stageFront.position.set(0,0.65,-4.85);
+  scene.add(stageFront);
+
+  // ── Stage Arch / Proscenium ──
+  buildProscenium(goldTex);
+
+  // ── Curtains ──
+  buildCurtains(curtainTex,goldTex);
+
+  // ── Balcony ──
+  buildBalcony(woodTex,goldTex,velvetRed);
+
+  // ── Columns ──
+  buildColumns(marbleTex,goldTex);
+
+  // ── Wainscoting ──
+  buildWainscoting(woodTex,goldTex);
+
+  // ── Chandelier ──
+  buildChandelier(goldTex);
+
+  // ── Seats ──
+  buildSeats(velvetRed,woodTex);
+
+  // ── Painting Frames ──
+  buildFrames(goldTex);
+}
+
+function addWall(x,y,z,w,h,ry,tex,rotate=false) {
+  const geo = rotate
+    ? new THREE.PlaneGeometry(30,9)
+    : new THREE.PlaneGeometry(30,9);
+  const mat = new THREE.MeshStandardMaterial({map:tex, roughness:0.9, metalness:0.05, side:THREE.FrontSide});
+  const m = new THREE.Mesh(geo,mat);
+  m.position.set(x,y,z);
+  m.rotation.y=ry;
+  m.receiveShadow=true;
+  scene.add(m);
+  return m;
+}
+
+function buildProscenium(goldTex) {
+  const goldMat = new THREE.MeshStandardMaterial({map:goldTex, roughness:0.3, metalness:0.7});
+  // Left pillar
+  const pillarGeo = new THREE.BoxGeometry(1.2,7.5,0.6);
+  [-6,6].forEach(x=>{
+    const p=new THREE.Mesh(pillarGeo,goldMat);
+    p.position.set(x,3.75,-5);
+    p.castShadow=true;
+    scene.add(p);
+    // Capital
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.5,0.8),goldMat);
+    cap.position.set(x,7.5,-5);
+    scene.add(cap);
+  });
+  // Arch beam
+  const arch=new THREE.Mesh(new THREE.BoxGeometry(13,1.2,0.6),goldMat);
+  arch.position.set(0,7.85,-5);
+  scene.add(arch);
+  // Arch decorative molding
+  const mold=new THREE.Mesh(new THREE.BoxGeometry(13,0.2,0.8),goldMat);
+  mold.position.set(0,7.25,-5);
+  scene.add(mold);
+  // Frieze ornaments
+  for(let x=-5;x<=5;x+=2){
+    const orb=new THREE.Mesh(new THREE.SphereGeometry(0.18,8,8),goldMat);
+    orb.position.set(x,8.4,-5);
+    scene.add(orb);
+  }
+}
+
+function buildCurtains(curtainTex,goldTex) {
+  const curtainMat = new THREE.MeshStandardMaterial({
+    map:curtainTex, roughness:0.95, metalness:0.0,
+    side:THREE.DoubleSide
+  });
+  // Left curtain panels
+  [[-7.5,-6],[-8.5,-7]].forEach(([x,z])=>{
+    const c=new THREE.Mesh(new THREE.PlaneGeometry(2.5,7),curtainMat);
+    c.position.set(x,3.5,z); c.rotation.y=0.3;
+    c.castShadow=true; scene.add(c);
+  });
+  // Right curtain panels
+  [[7.5,-6],[8.5,-7]].forEach(([x,z])=>{
+    const c=new THREE.Mesh(new THREE.PlaneGeometry(2.5,7),curtainMat);
+    c.position.set(x,3.5,z); c.rotation.y=-0.3;
+    c.castShadow=true; scene.add(c);
+  });
+  // Curtain rod
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.3,metalness:0.8});
+  const rod=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,18,12),goldMat);
+  rod.rotation.z=Math.PI/2; rod.position.set(0,7.1,-5.5);
+  scene.add(rod);
+  // Rod finials
+  [-9,9].forEach(x=>{
+    const fin=new THREE.Mesh(new THREE.SphereGeometry(0.15,8,8),goldMat);
+    fin.position.set(x,7.1,-5.5); scene.add(fin);
+  });
+}
+
+function buildBalcony(woodTex,goldTex,velvetTex) {
+  const woodMat=new THREE.MeshStandardMaterial({map:woodTex,roughness:0.7});
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.3,metalness:0.7});
+  // Balcony floor
+  const bal=new THREE.Mesh(new THREE.BoxGeometry(26,0.4,3.5),woodMat);
+  bal.position.set(0,5.2,10);
+  bal.castShadow=bal.receiveShadow=true;
+  scene.add(bal);
+  // Balcony railing
+  const rail=new THREE.Mesh(new THREE.BoxGeometry(26,0.15,0.15),goldMat);
+  rail.position.set(0,6.0,8.3);
+  scene.add(rail);
+  // Balcony face molding
+  const face=new THREE.Mesh(new THREE.BoxGeometry(26,0.8,0.3),goldMat);
+  face.position.set(0,4.8,8.25);
+  scene.add(face);
+  // Balusters
+  for(let x=-12;x<=12;x+=1.5){
+    const bal2=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.8,8),goldMat);
+    bal2.position.set(x,5.6,8.3);
+    scene.add(bal2);
+  }
+  // Balcony support brackets
+  for(let x=-11;x<=11;x+=4){
+    const br=new THREE.Mesh(new THREE.BoxGeometry(0.3,1.2,3),goldMat);
+    br.position.set(x,4.6,9.5);
+    scene.add(br);
+  }
+}
+
+function buildColumns(marbleTex,goldTex) {
+  const marbleMat=new THREE.MeshStandardMaterial({map:marbleTex,roughness:0.4,metalness:0.1});
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.3,metalness:0.7});
+  const positions=[[-9,2],[-9,-2],[9,2],[9,-2]];
+  positions.forEach(([x,z])=>{
+    // Shaft
+    const shaft=new THREE.Mesh(new THREE.CylinderGeometry(0.45,0.55,7,16),marbleMat);
+    shaft.position.set(x,3.5,z);
+    shaft.castShadow=true;
+    scene.add(shaft);
+    // Base
+    const base=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.4,1.2),goldMat);
+    base.position.set(x,0.2,z);
+    scene.add(base);
+    // Capital
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(1.2,0.5,1.2),goldMat);
+    cap.position.set(x,7.25,z);
+    scene.add(cap);
+    // Abacus
+    const ab=new THREE.Mesh(new THREE.BoxGeometry(1.4,0.2,1.4),goldMat);
+    ab.position.set(x,7.6,z);
+    scene.add(ab);
+  });
+}
+
+function buildWainscoting(woodTex,goldTex) {
+  const woodMat=new THREE.MeshStandardMaterial({map:woodTex,roughness:0.6});
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.3,metalness:0.7});
+  // Base boards on walls
+  [
+    {pos:[0,0.75,-11.8],rot:[0,0,0],size:[29.6,1.5,0.2]},
+    {pos:[0,0.75,12.8],rot:[0,Math.PI,0],size:[29.6,1.5,0.2]},
+    {pos:[-11.8,0.75,0],rot:[0,Math.PI/2,0],size:[29.6,1.5,0.2]},
+    {pos:[11.8,0.75,0],rot:[0,-Math.PI/2,0],size:[29.6,1.5,0.2]},
+  ].forEach(({pos,rot,size})=>{
+    const m=new THREE.Mesh(new THREE.BoxGeometry(...size),woodMat);
+    m.position.set(...pos); m.rotation.set(...rot);
+    scene.add(m);
+    // Gold trim on top
+    const trim=new THREE.Mesh(new THREE.BoxGeometry(size[0],0.08,size[2]+0.05),goldMat);
+    trim.position.set(pos[0],pos[1]+size[1]/2+0.04,pos[2]);
+    trim.rotation.set(...rot);
+    scene.add(trim);
+  });
+}
+
+function buildChandelier(goldTex) {
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.2,metalness:0.9,emissive:0x3a2800,emissiveIntensity:0.3});
+  const crystalMat=new THREE.MeshStandardMaterial({color:0xfff8e0,transparent:true,opacity:0.85,roughness:0.0,metalness:0.1});
+
+  const group=new THREE.Group();
+  group.position.set(0,8.8,-2);
+
+  // Main body
+  const body=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.1,0.6,12),goldMat);
+  group.add(body);
+  // Crown ring
+  const ring=new THREE.Mesh(new THREE.TorusGeometry(1.2,0.08,8,32),goldMat);
+  ring.position.y=-0.4; group.add(ring);
+  // Smaller ring
+  const ring2=new THREE.Mesh(new THREE.TorusGeometry(0.7,0.06,8,24),goldMat);
+  ring2.position.y=-0.8; group.add(ring2);
+  // Arms
+  for(let i=0;i<8;i++){
+    const ang=i/8*Math.PI*2;
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,1.2,8),goldMat);
+    arm.rotation.z=Math.PI/2;
+    arm.position.set(Math.cos(ang)*0.6,-0.4,Math.sin(ang)*0.6);
+    arm.rotation.set(0,ang,Math.PI/2);
+    group.add(arm);
+    // Candle
+    const candle=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.06,0.2,8),
+      new THREE.MeshStandardMaterial({color:0xfff8e0}));
+    candle.position.set(Math.cos(ang)*1.2,-0.35,Math.sin(ang)*1.2);
+    group.add(candle);
+    // Flame (glow sphere)
+    const flame=new THREE.Mesh(new THREE.SphereGeometry(0.06,8,8),
+      new THREE.MeshStandardMaterial({color:0xffcc44,emissive:0xff8800,emissiveIntensity:2,transparent:true,opacity:0.9}));
+    flame.position.set(Math.cos(ang)*1.2,-0.2,Math.sin(ang)*1.2);
+    group.add(flame);
+    // Crystal drops
+    for(let j=0;j<3;j++){
+      const drop=new THREE.Mesh(new THREE.SphereGeometry(0.05,6,6),crystalMat);
+      drop.position.set(
+        Math.cos(ang)*1.1+Math.cos(ang+0.3)*0.2*j,
+        -0.6-j*0.15,
+        Math.sin(ang)*1.1+Math.sin(ang+0.3)*0.2*j
+      );
+      group.add(drop);
+    }
+  }
+  // Chain
+  for(let i=0;i<5;i++){
+    const link=new THREE.Mesh(new THREE.TorusGeometry(0.06,0.02,6,12),goldMat);
+    link.position.y=0.35+i*0.15; link.rotation.x=Math.PI/2;
+    group.add(link);
+  }
+  scene.add(group);
+
+  // Second chandelier
+  const g2=group.clone();
+  g2.position.set(-5,8.8,-2); g2.scale.set(0.6,0.6,0.6);
+  scene.add(g2);
+  const g3=group.clone();
+  g3.position.set(5,8.8,-2); g3.scale.set(0.6,0.6,0.6);
+  scene.add(g3);
+}
+
+function buildSeats(velvetTex,woodTex) {
+  const velvetMat=new THREE.MeshStandardMaterial({map:velvetTex,roughness:0.95});
+  const woodMat=new THREE.MeshStandardMaterial({map:woodTex,roughness:0.7});
+  const rows=3, cols=5;
+  for(let r=0;r<rows;r++){
+    for(let c=0;c<cols;c++){
+      const g=new THREE.Group();
+      // Seat
+      const seat=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.08,0.5),velvetMat);
+      seat.position.y=0.5;
+      g.add(seat);
+      // Back
+      const back=new THREE.Mesh(new THREE.BoxGeometry(0.6,0.7,0.08),velvetMat);
+      back.position.set(0,0.85,-0.21);
+      g.add(back);
+      // Legs
+      const legMat=woodMat;
+      [[0.25,0,0.2],[-0.25,0,0.2],[0.25,0,-0.2],[-0.25,0,-0.2]].forEach(([x,y,z])=>{
+        const leg=new THREE.Mesh(new THREE.BoxGeometry(0.06,0.5,0.06),legMat);
+        leg.position.set(x,0.25,z); g.add(leg);
+      });
+      g.position.set(-3+c*1.4, 0, 3+r*1.2);
+      scene.add(g);
+    }
+  }
+}
+
+function buildFrames(goldTex) {
+  const goldMat=new THREE.MeshStandardMaterial({map:goldTex,roughness:0.3,metalness:0.8});
+  // Frame positions: [x, y, z, ry, label]
+  const frameConfigs = [
+    {x:-11.2, y:3.5, z:-4,  ry: Math.PI/2,  label:'Frame I'},
+    {x:-11.2, y:3.5, z:2,   ry: Math.PI/2,  label:'Frame II'},
+    {x: 11.2, y:3.5, z:-4,  ry:-Math.PI/2,  label:'Frame III'},
+    {x: 11.2, y:3.5, z:2,   ry:-Math.PI/2,  label:'Frame IV'},
+    {x:-2.5,  y:4.2, z:-11.7, ry:0,          label:'Frame V'},
+    {x: 2.5,  y:4.2, z:-11.7, ry:0,          label:'Frame VI'},
+  ];
+
+  frameConfigs.forEach((cfg,i)=>{
+    const group=new THREE.Group();
+    group.position.set(cfg.x,cfg.y,cfg.z);
+    group.rotation.y=cfg.ry;
+
+    const fw=1.8, fh=2.2, depth=0.12;
+
+    // Painting canvas
+    const paintingGeo=new THREE.PlaneGeometry(fw,fh);
+    const defaultTex=makeDefaultPaintingTexture(256,320,i);
+    const paintingMat=new THREE.MeshStandardMaterial({map:defaultTex,roughness:0.8,metalness:0.0});
+    const painting=new THREE.Mesh(paintingGeo,paintingMat);
+    painting.position.z=0.06;
+    group.add(painting);
+
+    // Frame border (4 bars)
+    const frameThick=0.12, frameDepth=0.1;
+    const bars=[
+      {size:[fw+frameThick*2,frameThick,frameDepth], pos:[0,(fh/2+frameThick/2),0.03]},
+      {size:[fw+frameThick*2,frameThick,frameDepth], pos:[0,-(fh/2+frameThick/2),0.03]},
+      {size:[frameThick,fh,frameDepth], pos:[-(fw/2+frameThick/2),0,0.03]},
+      {size:[frameThick,fh,frameDepth], pos:[(fw/2+frameThick/2),0,0.03]},
+    ];
+    bars.forEach(b=>{
+      const bar=new THREE.Mesh(new THREE.BoxGeometry(...b.size),goldMat);
+      bar.position.set(...b.pos);
+      group.add(bar);
+    });
+    // Corner ornaments
+    [[-1,1],[1,1],[1,-1],[-1,-1]].forEach(([sx,sy])=>{
+      const orb=new THREE.Mesh(new THREE.SphereGeometry(0.1,8,8),goldMat);
+      orb.position.set(sx*(fw/2+frameThick/2),sy*(fh/2+frameThick/2),0.08);
+      group.add(orb);
+    });
+
+    group.userData = {frameIndex:i, label:cfg.label, paintingMesh:painting, paintingMat};
+    group.castShadow=true;
+    scene.add(group);
+    frameObjects.push(group);
+  });
+}
+
+// ── Lighting ──────────────────────────────────────
+
+function setupLights() {
+  // Warm ambient
+  const ambient=new THREE.AmbientLight(0x3a2510,0.6);
+  scene.add(ambient);
+
+  // Main chandelier point lights
+  [
+    {pos:[0,8.3,-2], intensity:3},
+    {pos:[-5,8.3,-2], intensity:1.5},
+    {pos:[5,8.3,-2], intensity:1.5},
+  ].forEach(l=>{
+    const pt=new THREE.PointLight(0xffd090,l.intensity,25,2);
+    pt.position.set(...l.pos);
+    pt.castShadow=true;
+    pt.shadow.mapSize.set(512,512);
+    scene.add(pt);
+  });
+
+  // Stage spotlights
+  [-3,0,3].forEach(x=>{
+    const spot=new THREE.SpotLight(0xffe8b0,4,20,Math.PI/6,0.4,2);
+    spot.position.set(x,8.5,-8);
+    spot.target.position.set(x,0.6,-8);
+    spot.castShadow=true;
+    scene.add(spot);
+    scene.add(spot.target);
+  });
+
+  // Wall sconces (warm glows)
+  [[-10,4,-3],[-10,4,2],[10,4,-3],[10,4,2]].forEach(p=>{
+    const sconce=new THREE.PointLight(0xff9940,1.5,8,2);
+    sconce.position.set(...p);
+    scene.add(sconce);
+    // Sconce mesh
+    const goldMat=new THREE.MeshStandardMaterial({
+      color:0xc9a84c,roughness:0.3,metalness:0.8,
+      emissive:0x7a5010,emissiveIntensity:0.5
+    });
+    const s=new THREE.Mesh(new THREE.SphereGeometry(0.15,8,8),goldMat);
+    s.position.set(...p); scene.add(s);
+  });
+
+  // Hemisphere fill
+  const hemi=new THREE.HemisphereLight(0x4a3010,0x100804,0.4);
+  scene.add(hemi);
+}
+
+// ── Pointer Lock & Movement ───────────────────────
+
+const keys={};
+const euler=new THREE.Euler(0,0,0,'YXZ');
+const velocity=new THREE.Vector3();
+let isLocked=false;
+const SPEED=5;
+const BOUNDS={minX:-10.5,maxX:10.5,minZ:-10.5,maxZ:12};
+
+function setupPointerLock() {
+  const lockMsg=document.getElementById('lock-msg');
+  lockMsg.addEventListener('click',()=>{
+    renderer.domElement.requestPointerLock();
+  });
+  document.addEventListener('pointerlockchange',()=>{
+    isLocked=!!document.pointerLockElement;
+    lockMsg.style.display=isLocked?'none':'flex';
+    if(!isLocked&&panelOpen) closePanelIfOpen();
+  });
+  document.addEventListener('mousemove',e=>{
+    if(!isLocked)return;
+    euler.setFromQuaternion(camera.quaternion);
+    euler.y -= e.movementX*0.002;
+    euler.x -= e.movementY*0.002;
+    euler.x = Math.max(-Math.PI/3, Math.min(Math.PI/3, euler.x));
+    camera.quaternion.setFromEuler(euler);
+  });
+}
+
+function setupMovement() {
+  document.addEventListener('keydown',e=>{
+    keys[e.code]=true;
+    if(e.code==='KeyE') handleInteract();
+    if(e.code==='Tab'){e.preventDefault(); togglePanel();}
+  });
+  document.addEventListener('keyup',e=>{ keys[e.code]=false; });
+}
+
+function handleInteract() {
+  // Open panel if looking at a frame
+  const tooltip=document.getElementById('tooltip');
+  if(tooltip.style.display==='block'){
+    if(!panelOpen) openPanel();
+  }
+}
+
+function openPanel() {
+  panelOpen=true;
+  document.getElementById('upload-panel').classList.add('open');
+  if(isLocked) document.exitPointerLock();
+}
+
+function closePanelIfOpen() {
+  // handled by togglePanel
+}
+
+function togglePanel() {
+  panelOpen=!panelOpen;
+  document.getElementById('upload-panel').classList.toggle('open',panelOpen);
+  if(panelOpen && isLocked) document.exitPointerLock();
+}
+
+// ── Interaction (raycasting) ──────────────────────
+
+const raycaster=new THREE.Raycaster();
+const center=new THREE.Vector2(0,0);
+let nearestFrame=null;
+
+function checkInteraction() {
+  raycaster.setFromCamera(center,camera);
+  const meshes=[];
+  frameObjects.forEach(g=>{
+    g.children.forEach(c=>{if(c.isMesh)meshes.push(c);});
+  });
+  const hits=raycaster.intersectObjects(meshes);
+  const tooltip=document.getElementById('tooltip');
+  if(hits.length>0&&hits[0].distance<6){
+    const obj=hits[0].object;
+    let g=obj.parent;
+    if(g&&g.userData.label){
+      tooltip.style.display='block';
+      tooltip.textContent=`[E] Upload painting to ${g.userData.label}`;
+      nearestFrame=g;
+      // Set dropdown
+      document.getElementById('target-select').value=String(g.userData.frameIndex);
+    }
+  } else {
+    tooltip.style.display='none';
+    nearestFrame=null;
+  }
+}
+
+// ── Upload Logic ──────────────────────────────────
+
+let pendingDataURL=null;
+
+function buildUI() {
+  // Build frame slots
+  const slots=document.getElementById('frame-slots');
+  for(let i=0;i<6;i++){
+    const slot=document.createElement('div');
+    slot.className='frame-slot';
+    slot.id=`slot-${i}`;
+    slot.innerHTML=`
+      <span class="slot-number">Frame ${['I','II','III','IV','V','VI'][i]}</span>
+      <span class="slot-icon">🖼</span>
+      <span class="slot-label">Click to assign</span>
+      <button class="slot-remove" onclick="removeFrame(${i},event)">✕</button>
+    `;
+    slot.addEventListener('click',()=>{
+      document.getElementById('target-select').value=String(i);
+    });
+    slots.appendChild(slot);
+  }
+
+  // Upload area
+  const area=document.getElementById('upload-area');
+  const input=document.getElementById('file-input');
+  area.addEventListener('click',()=>input.click());
+  input.addEventListener('change',e=>{
+    if(e.target.files[0]) loadImageFile(e.target.files[0]);
+  });
+  area.addEventListener('dragover',e=>{e.preventDefault();area.classList.add('drag-over');});
+  area.addEventListener('dragleave',()=>area.classList.remove('drag-over'));
+  area.addEventListener('drop',e=>{
+    e.preventDefault(); area.classList.remove('drag-over');
+    if(e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]);
+  });
+}
+
+function loadImageFile(file) {
+  const reader=new FileReader();
+  reader.onload=e=>{
+    pendingDataURL=e.target.result;
+    // Preview in upload area
+    const area=document.getElementById('upload-area');
+    area.innerHTML=`<img src="${pendingDataURL}" style="width:100%;height:80px;object-fit:cover;margin-bottom:6px;"><p style="font-size:0.5rem">Ready to hang: ${file.name}</p>`;
+    setStatus('Image loaded — choose a frame and click Hang Painting');
+  };
+  reader.readAsDataURL(file);
+}
+
+function applyUpload() {
+  if(!pendingDataURL){setStatus('Please select an image first');return;}
+  const idx=parseInt(document.getElementById('target-select').value);
+  const img=new Image();
+  img.onload=()=>{
+    // Create canvas texture
+    const c=document.createElement('canvas'); c.width=512; c.height=640;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#1a1008'; ctx.fillRect(0,0,512,640);
+    // Draw with letterbox
+    const ar=img.width/img.height;
+    const tar=512/640;
+    let dw,dh,dx,dy;
+    if(ar>tar){dw=512;dh=512/ar;dx=0;dy=(640-dh)/2;}
+    else{dh=640;dw=640*ar;dy=0;dx=(512-dw)/2;}
+    ctx.drawImage(img,dx,dy,dw,dh);
+    const tex=new THREE.CanvasTexture(c);
+    tex.encoding=THREE.sRGBEncoding;
+    // Apply to frame
+    const frame=frameObjects[idx];
+    if(frame){
+      frame.userData.paintingMat.map=tex;
+      frame.userData.paintingMat.needsUpdate=true;
+      slotTextures[idx]=pendingDataURL;
+      // Update slot thumbnail
+      const slot=document.getElementById(`slot-${idx}`);
+      slot.classList.add('filled');
+      slot.querySelector('img')?.remove();
+      const thumb=document.createElement('img');
+      thumb.src=pendingDataURL;
+      slot.insertBefore(thumb,slot.firstChild);
+    }
+    setStatus(`✦ Painting hung in Frame ${['I','II','III','IV','V','VI'][idx]} ✦`);
+    pendingDataURL=null;
+    // Reset upload area
+    const area=document.getElementById('upload-area');
+    area.innerHTML=`<input type="file" id="file-input" accept="image/*" multiple><div class="upload-icon">🎨</div><p>Drag & drop your artwork<br>or click to browse</p>`;
+    document.getElementById('file-input').addEventListener('change',e=>{if(e.target.files[0])loadImageFile(e.target.files[0]);});
+    area.addEventListener('click',()=>document.getElementById('file-input').click());
+  };
+  img.src=pendingDataURL;
+}
+
+function removeFrame(idx,e) {
+  e.stopPropagation();
+  slotTextures[idx]=null;
+  const frame=frameObjects[idx];
+  if(frame){
+    const defTex=makeDefaultPaintingTexture(256,320,idx);
+    frame.userData.paintingMat.map=defTex;
+    frame.userData.paintingMat.needsUpdate=true;
+  }
+  const slot=document.getElementById(`slot-${idx}`);
+  slot.classList.remove('filled');
+  slot.querySelector('img')?.remove();
+  setStatus(`Frame ${['I','II','III','IV','V','VI'][idx]} restored to default`);
+}
+
+function setStatus(msg) {
+  const s=document.getElementById('panel-status');
+  s.textContent=msg;
+  setTimeout(()=>s.textContent='',4000);
+}
+
+// ── Animation Loop ────────────────────────────────
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt=clock.getDelta();
+
+  // Movement
+  if(isLocked){
+    const dir=new THREE.Vector3();
+    if(keys['KeyW']||keys['ArrowUp'])    dir.z=-1;
+    if(keys['KeyS']||keys['ArrowDown'])  dir.z=1;
+    if(keys['KeyA']||keys['ArrowLeft'])  dir.x=-1;
+    if(keys['KeyD']||keys['ArrowRight']) dir.x=1;
+    dir.normalize().multiplyScalar(SPEED*dt);
+    dir.applyQuaternion(camera.quaternion);
+    dir.y=0;
+    camera.position.add(dir);
+    // Bounds
+    camera.position.x=Math.max(BOUNDS.minX,Math.min(BOUNDS.maxX,camera.position.x));
+    camera.position.z=Math.max(BOUNDS.minZ,Math.min(BOUNDS.maxZ,camera.position.z));
+    camera.position.y=1.7;
+    checkInteraction();
+  }
+
+  // Subtle chandelier sway
+  const t=clock.elapsedTime;
+  scene.children.forEach(c=>{
+    if(c.isGroup&&c.position.y>8){
+      c.rotation.z=Math.sin(t*0.3)*0.01;
+      c.rotation.x=Math.cos(t*0.2)*0.008;
+    }
+  });
+
+  renderer.render(scene,camera);
+}
+
+// ── Init ──────────────────────────────────────────
+
+window.addEventListener('load',()=>{
+  initScene();
+  setTimeout(()=>{
+    const loading=document.getElementById('loading');
+    loading.style.opacity='0';
+    setTimeout(()=>loading.style.display='none',1000);
+  },1800);
+  animate();
+});
+
+window.togglePanel=togglePanel;
+window.applyUpload=applyUpload;
+window.removeFrame=removeFrame;
+</script>
+</body>
+</html>
